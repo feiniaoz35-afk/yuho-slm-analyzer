@@ -1,0 +1,13 @@
+# PDFs (有報の原本は再配布しない。アプリはアップロードして使う想定)
+*.pdf
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+src/.venv/
+
+# 実行時生成物
+uvicorn*.pid
+uvicorn_*.log

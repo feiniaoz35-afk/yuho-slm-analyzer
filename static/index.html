@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Financial RAG Analyzer</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f7f8;
+    --fg: #1a1a1a;
+    --card: #ffffff;
+    --border: #d9d9de;
+    --accent: #2563eb;
+    --muted: #6b7280;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a1e;
+      --fg: #e8e8ea;
+      --card: #26262b;
+      --border: #3a3a40;
+      --accent: #5b8dff;
+      --muted: #9a9aa2;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    padding: 2rem 1rem;
+  }
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: 1.4rem;
+    margin-bottom: 0.25rem;
+  }
+  p.lead {
+    color: var(--muted);
+    margin-top: 0;
+    margin-bottom: 1.5rem;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+  label {
+    display: block;
+    font-size: 0.9rem;
+    margin-bottom: 0.3rem;
+    color: var(--muted);
+  }
+  input[type="file"], input[type="text"] {
+    width: 100%;
+    padding: 0.6rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--fg);
+    font-size: 0.95rem;
+    margin-bottom: 1rem;
+  }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 0.65rem 1.4rem;
+    font-size: 0.95rem;
+    cursor: pointer;
+    margin-right: 0.5rem;
+  }
+  button.secondary {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  #status {
+    margin-top: 0.75rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+    min-height: 1.2em;
+  }
+  #answer {
+    white-space: pre-wrap;
+    line-height: 1.6;
+  }
+  #answer.markdown {
+    white-space: normal;
+  }
+  #answer.markdown h2 {
+    font-size: 1.1rem;
+    margin: 1.2rem 0 0.4rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.3rem;
+  }
+  #answer.markdown h2:first-child {
+    margin-top: 0;
+  }
+  #answer.markdown ul {
+    margin: 0.4rem 0;
+    padding-left: 1.3rem;
+  }
+  #answer.markdown p {
+    margin: 0.5rem 0;
+  }
+  #download-link {
+    display: inline-block;
+    margin-top: 0.75rem;
+  }
+  details {
+    margin-top: 0.75rem;
+    border-top: 1px solid var(--border);
+    padding-top: 0.75rem;
+  }
+  summary {
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .source {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.6rem 0.8rem;
+    margin-top: 0.5rem;
+    font-size: 0.85rem;
+    white-space: pre-wrap;
+    overflow-x: auto;
+  }
+  .source .page {
+    color: var(--accent);
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+  }
+  .error {
+    color: #dc2626;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Financial RAG Analyzer</h1>
+  <p class="lead">有価証券報告書(PDF)をアップロードすると、正規表現抽出とRAG検索の根拠付きでSLMが質問に回答します。</p>
+
+  <div class="card">
+    <form id="analyze-form">
+      <label for="pdf">PDFファイル</label>
+      <input type="file" id="pdf" name="pdf" accept="application/pdf" required>
+
+      <label for="query">質問</label>
+      <input type="text" id="query" name="query" value="この会社の営業利益はいくらですか？">
+
+      <button type="submit" id="submit-btn">質問する</button>
+      <button type="button" id="report-btn" class="secondary">レポート生成</button>
+      <div id="status"></div>
+    </form>
+  </div>
+
+  <div class="card" id="result-card" hidden>
+    <div id="answer"></div>
+    <a id="download-link" hidden download="財務分析レポート.md">レポートをMarkdownでダウンロード</a>
+    <details id="sources-block" hidden>
+      <summary>根拠となった箇所</summary>
+      <div id="sources"></div>
+    </details>
+  </div>
+</main>
+
+<script>
+const form = document.getElementById("analyze-form");
+const statusEl = document.getElementById("status");
+const submitBtn = document.getElementById("submit-btn");
+const reportBtn = document.getElementById("report-btn");
+const resultCard = document.getElementById("result-card");
+const answerEl = document.getElementById("answer");
+const downloadLink = document.getElementById("download-link");
+const sourcesBlock = document.getElementById("sources-block");
+const sourcesEl = document.getElementById("sources");
+
+// LLMが返す簡単なMarkdown(見出し##・箇条書き-・**太字**)だけを想定した最小限の変換。
+// 外部ライブラリを増やさないための割り切り実装。
+function renderMarkdown(text) {
+  const escapeHtml = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const lines = text.split("\n");
+  let html = "";
+  let inList = false;
+  const closeList = () => { if (inList) { html += "</ul>"; inList = false; } };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (line.startsWith("## ")) {
+      closeList();
+      html += `<h2>${escapeHtml(line.slice(3))}</h2>`;
+    } else if (line.startsWith("- ") || line.startsWith("* ")) {
+      if (!inList) { html += "<ul>"; inList = true; }
+      html += `<li>${escapeHtml(line.slice(2))}</li>`;
+    } else if (line === "") {
+      closeList();
+    } else {
+      closeList();
+      html += `<p>${escapeHtml(line)}</p>`;
+    }
+  }
+  closeList();
+  return html.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+}
+
+function renderSources(sources) {
+  sourcesEl.innerHTML = "";
+  if (!Array.isArray(sources) || sources.length === 0) {
+    sourcesBlock.hidden = true;
+    return;
+  }
+  for (const src of sources) {
+    const div = document.createElement("div");
+    div.className = "source";
+    const pageEl = document.createElement("div");
+    pageEl.className = "page";
+    pageEl.textContent = `p.${src.page}`;
+    const textEl = document.createElement("div");
+    textEl.textContent = src.text;
+    div.appendChild(pageEl);
+    div.appendChild(textEl);
+    sourcesEl.appendChild(div);
+  }
+  sourcesBlock.hidden = false;
+}
+
+async function runRequest({ url, formData, isReport }) {
+  submitBtn.disabled = true;
+  reportBtn.disabled = true;
+  statusEl.textContent = isReport
+    ? "レポート生成中...（10指標の分析を行うため数分かかることがあります）"
+    : "解析中...（初回はモデル読み込みのため数分かかることがあります）";
+  resultCard.hidden = true;
+  downloadLink.hidden = true;
+  sourcesBlock.hidden = true;
+
+  try {
+    const resp = await fetch(url, { method: "POST", body: formData });
+    const data = await resp.json();
+
+    if (!resp.ok) {
+      throw new Error(data.error || `HTTPエラー: ${resp.status}`);
+    }
+
+    const text = isReport ? data.report : data.answer;
+
+    if (isReport) {
+      answerEl.innerHTML = renderMarkdown(text);
+      answerEl.classList.add("markdown");
+      const blob = new Blob([text], { type: "text/markdown" });
+      downloadLink.href = URL.createObjectURL(blob);
+      const nendo = (data.numerical_data && data.numerical_data.年度) || "財務分析";
+      downloadLink.download = `${nendo}_財務分析レポート.md`;
+      downloadLink.hidden = false;
+    } else {
+      answerEl.textContent = text;
+      answerEl.classList.remove("markdown");
+    }
+    answerEl.classList.remove("error");
+
+    renderSources(data.sources);
+    resultCard.hidden = false;
+    statusEl.textContent = "完了";
+  } catch (err) {
+    answerEl.textContent = err.message;
+    answerEl.classList.remove("markdown");
+    answerEl.classList.add("error");
+    resultCard.hidden = false;
+    statusEl.textContent = "";
+  } finally {
+    submitBtn.disabled = false;
+    reportBtn.disabled = false;
+  }
+}
+
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const pdfInput = document.getElementById("pdf");
+  const queryInput = document.getElementById("query");
+  if (!pdfInput.files[0] || !queryInput.value.trim()) return;
+
+  const formData = new FormData();
+  formData.append("pdf", pdfInput.files[0]);
+  formData.append("query", queryInput.value);
+  runRequest({ url: "/analyze", formData, isReport: false });
+});
+
+reportBtn.addEventListener("click", () => {
+  const pdfInput = document.getElementById("pdf");
+  if (!pdfInput.files[0]) return;
+
+  const formData = new FormData();
+  formData.append("pdf", pdfInput.files[0]);
+  runRequest({ url: "/report", formData, isReport: true });
+});
+</script>
+</body>
+</html>
