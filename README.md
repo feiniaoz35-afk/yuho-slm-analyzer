@@ -28,7 +28,7 @@ ground truth, in three steps:
 |---|---|---|
 | ① Raw document | Full unprocessed text, no help finding the table | 13%, and the larger model failed to respond in time |
 | ② Pre-located table | The correct table, located for it, but it still reads the numbers itself | 52% |
-| ③ Regex + RAG (this project's full pipeline) | The table location *and* every number extracted deterministically by regex | 100% |
+| ③ Regex (this project's extraction layer) | The table location *and* every number extracted deterministically by regex | 100% |
 
 The jump from ① to ② comes from narrowing down *where* to look. The jump
 from ② to ③ comes from no longer letting the SLM read numbers at all —
