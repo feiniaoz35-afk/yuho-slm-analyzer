@@ -1,5 +1,4 @@
 transformers
-accelerate
 langchain
 langchain-community
 langchain-text-splitters
@@ -7,12 +6,6 @@ langchain-core
 pypdf
 sentence-transformers
 faiss-cpu
-pandas
-openpyxl
-tabulate
-evaluate
-bert-score
-rouge_score
 numpy
 torch
 fastapi
