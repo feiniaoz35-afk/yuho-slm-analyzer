@@ -11,3 +11,7 @@ src/.venv/
 # 実行時生成物
 uvicorn*.pid
 uvicorn_*.log
+
+# エディタ個人設定
+.vscode/
+src/.vscode/
