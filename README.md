@@ -22,17 +22,25 @@ Two UIs are included: a FastAPI + static HTML app, and a Streamlit app.
 
 Removing the regex layer and letting the SLM extract the same 12 metrics
 directly from the source text was benchmarked against manually verified
-ground truth:
+ground truth, in three steps:
 
-| Setup | Accuracy |
-|---|---|
-| Regex + RAG (this project's full pipeline) | 100% |
-| SLM only, given the pre-located table | 52% |
-| SLM only, given the raw document (no regex, no RAG) | 13%, and the larger model failed to respond in time |
+| Setup | What the SLM is given | Accuracy |
+|---|---|---|
+| ① Raw document | Full unprocessed text, no help finding the table | 13%, and the larger model failed to respond in time |
+| ② Pre-located table | The correct table, located for it, but it still reads the numbers itself | 52% |
+| ③ Regex + RAG (this project's full pipeline) | The table location *and* every number extracted deterministically by regex | 100% |
 
-Failure modes included digit-shifting, fabricated values, row mix-ups, and
-output fields collapsing into duplicate values — the kind of errors a
-regex + RAG hybrid avoids by construction.
+The jump from ① to ② comes from narrowing down *where* to look. The jump
+from ② to ③ comes from no longer letting the SLM read numbers at all —
+regex parses every figure deterministically, and the SLM only writes prose
+around numbers it is handed. **RAG (vector search) plays no role in this
+benchmark or in the 12-metric extraction pipeline at all** — it is used
+exclusively for free-text Q&A and narrative grounding (see architecture
+table above).
+
+Failure modes in ① and ② included digit-shifting, fabricated values, row
+mix-ups, and output fields collapsing into duplicate values — the kind of
+errors the regex-based extraction avoids by construction.
 
 ## Setup
 
